@@ -1,0 +1,14 @@
+{
+  "name": "Jd’Ashop",
+  "description": "Plateforme e-commerce multi-vendeurs Jeunesse d’Afrique. Vente de produits physiques et numériques, live streaming social, et paiements mobile (Moov, TMoney).",
+  "requestFramePermissions": [
+    "camera",
+    "microphone"
+  ],
+  "majorCapabilities": [
+    "Multi-vendor Marketplace",
+    "Real-time Inventory",
+    "Mobile Payment Integration",
+    "Social Live Selling"
+  ]
+}

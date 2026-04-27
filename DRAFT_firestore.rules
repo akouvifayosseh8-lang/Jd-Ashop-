@@ -1,0 +1,183 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 0.1 Global Helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function getUserData(userId) {
+      return get(/databases/$(database)/documents/users/$(userId)).data;
+    }
+
+    function isSeller() {
+      return getUserData(request.auth.uid).role == 'seller';
+    }
+
+    function isAdmin() {
+      // For bootstrapping, we might need a specific email or lookup
+      return exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    // 1. User Profiles
+    match /users/{userId} {
+      function isValidUser(data) {
+        return data.uid == userId &&
+               data.email is string && data.email.size() <= 200 &&
+               data.displayName is string && data.displayName.size() <= 100 &&
+               data.role in ['buyer', 'seller'] &&
+               (data.get('moovMoneyNumber', '') is string && data.get('moovMoneyNumber', '').size() <= 20) &&
+               (data.get('tmoneyNumber', '') is string && data.get('tmoneyNumber', '').size() <= 20);
+      }
+
+      allow get: if isSignedIn();
+      allow list: if isAdmin();
+      
+      allow create: if isOwner(userId) && isValidUser(incoming()) && 
+                       incoming().role != 'admin' &&
+                       incoming().createdAt == request.time;
+      
+      allow update: if isOwner(userId) && isValidUser(incoming()) &&
+                       incoming().role == existing().role && // Role immutable
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Action: Update Profile
+                         incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'bio', 'tiktokProfile', 'moovMoneyNumber', 'tmoneyNumber'])
+                       );
+    }
+
+    // 2. Products
+    match /products/{productId} {
+      function isValidProduct(data) {
+        return isValidId(data.sellerId) &&
+               data.name is string && data.name.size() <= 200 &&
+               data.price is number && data.price >= 0 &&
+               data.stock is int && data.stock >= 0 &&
+               data.type in ['physical', 'digital'] &&
+               data.imageUrls is list && data.imageUrls.size() <= 5;
+      }
+
+      allow read: if true; // Public catalog
+      
+      allow create: if isSeller() && isOwner(incoming().sellerId) && 
+                       isValidProduct(incoming()) &&
+                       incoming().createdAt == request.time;
+      
+      allow update: if isOwner(existing().sellerId) && 
+                       isValidProduct(incoming()) &&
+                       incoming().sellerId == existing().sellerId &&
+                       (
+                         // Action: Update Product Details
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'price', 'stock', 'category', 'imageUrls', 'isPromoted', 'promotionPrice', 'promotionEndDate'])
+                       );
+      
+      allow delete: if isOwner(existing().sellerId);
+
+      // Reviews subcollection
+      match /reviews/{reviewId} {
+        function isValidReview(data) {
+          return data.productId == productId &&
+                 data.userId == request.auth.uid &&
+                 data.rating is int && data.rating >= 1 && data.rating <= 5 &&
+                 data.comment is string && data.comment.size() <= 1000;
+        }
+
+        allow read: if true;
+        allow create: if isEmailVerified() && isValidReview(incoming()) && incoming().createdAt == request.time;
+        allow update, delete: if isOwner(existing().userId);
+      }
+    }
+
+    // 3. Orders
+    match /orders/{orderId} {
+      function isValidOrder(data) {
+        return isValidId(data.buyerId) &&
+               isValidId(data.sellerId) &&
+               data.totalAmount is number && data.totalAmount >= 0 &&
+               data.status in ['pending', 'paid', 'shipped', 'delivered', 'cancelled'] &&
+               data.paymentMethod in ['card', 'moov', 'tmoney'];
+      }
+
+      allow get: if isOwner(existing().buyerId) || isOwner(existing().sellerId);
+      allow list: if isSignedIn() && (resource.data.buyerId == request.auth.uid || resource.data.sellerId == request.auth.uid);
+      
+      allow create: if isOwner(incoming().buyerId) && 
+                       isValidOrder(incoming()) &&
+                       incoming().status == 'pending' &&
+                       incoming().createdAt == request.time;
+      
+      allow update: if (isOwner(existing().buyerId) || isOwner(existing().sellerId)) &&
+                       isValidOrder(incoming()) &&
+                       incoming().buyerId == existing().buyerId &&
+                       incoming().sellerId == existing().sellerId &&
+                       (
+                         // Action: Pay (Buyer)
+                         (isOwner(existing().buyerId) && incoming().status == 'paid' && 
+                          existing().status == 'pending' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paymentDetails'])) ||
+                         
+                         // Action: Ship (Seller)
+                         (isOwner(existing().sellerId) && incoming().status == 'shipped' && 
+                          existing().status == 'paid' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status'])) ||
+
+                         // Action: Deliver (Seller/System)
+                         (isOwner(existing().sellerId) && incoming().status == 'delivered' && 
+                          existing().status == 'shipped' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status'])) ||
+
+                         // Action: Cancel (Buyer/Seller if pending)
+                         (incoming().status == 'cancelled' && existing().status == 'pending' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status']))
+                       );
+    }
+
+    // 4. Live Streams
+    match /lives/{liveId} {
+      function isValidLive(data) {
+        return isValidId(data.sellerId) &&
+               data.tiktokUrl is string && data.tiktokUrl.size() <= 500 &&
+               data.status in ['live', 'ended'];
+      }
+
+      allow read: if true;
+      allow create: if isSeller() && isOwner(incoming().sellerId) && isValidLive(incoming()) && incoming().startedAt == request.time;
+      allow update: if isOwner(existing().sellerId) && isValidLive(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'status', 'tiktokUrl']);
+      allow delete: if isOwner(existing().sellerId);
+    }
+
+    // 5. Notifications
+    match /users/{userId}/notifications/{notifId} {
+      allow read: if isOwner(userId);
+      allow update: if isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['isRead']);
+      // Creation usually happens via system/backend (simulated here)
+      // allow create: if isAdmin(); 
+    }
+  }
+}

@@ -1,0 +1,140 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile for both buyers and sellers",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "displayName": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "role": { "type": "string", "enum": ["buyer", "seller", "admin"] },
+        "bio": { "type": "string" },
+        "tiktokProfile": { "type": "string", "description": "Link to TikTok profile for live integration" },
+        "moovMoneyNumber": { "type": "string" },
+        "tmoneyNumber": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "role"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Product listing, physical or digital",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "sellerId": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "price": { "type": "number" },
+        "stock": { "type": "integer" },
+        "category": { "type": "string" },
+        "type": { "type": "string", "enum": ["physical", "digital"] },
+        "imageUrls": { "type": "array", "items": { "type": "string" } },
+        "digitalFileUrl": { "type": "string" },
+        "isPromoted": { "type": "boolean" },
+        "promotionPrice": { "type": "number" },
+        "promotionEndDate": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sellerId", "name", "price", "stock", "type"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Purchase transaction record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "buyerId": { "type": "string" },
+        "sellerId": { "type": "string" },
+        "items": { 
+          "type": "array", 
+          "items": {
+            "type": "object",
+            "properties": {
+              "productId": { "type": "string" },
+              "quantity": { "type": "integer" },
+              "priceAtPurchase": { "type": "number" }
+            }
+          }
+        },
+        "totalAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "paid", "shipped", "delivered", "cancelled"] },
+        "paymentMethod": { "type": "string", "enum": ["card", "moov", "tmoney"] },
+        "paymentDetails": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["buyerId", "sellerId", "items", "totalAmount", "status", "paymentMethod"]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "Customer feedback on products",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "productId": { "type": "string" },
+        "userId": { "type": "string" },
+        "rating": { "type": "integer", "minimum": 1, "maximum": 5 },
+        "comment": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["productId", "userId", "rating", "comment"]
+    },
+    "LiveStream": {
+      "title": "LiveStream",
+      "description": "Current active live streams for social selling",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "sellerId": { "type": "string" },
+        "title": { "type": "string" },
+        "tiktokUrl": { "type": "string" },
+        "status": { "type": "string", "enum": ["live", "ended"] },
+        "startedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sellerId", "tiktokUrl", "status"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Personalized user notifications",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "link": { "type": "string" },
+        "isRead": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "message"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "Individual user profiles"
+    },
+    "/products/{productId}": {
+      "schema": "Product",
+      "description": "Global product catalog"
+    },
+    "/orders/{orderId}": {
+      "schema": "Order",
+      "description": "Transaction history"
+    },
+    "/products/{productId}/reviews/{reviewId}": {
+      "schema": "Review",
+      "description": "Product-specific reviews"
+    },
+    "/lives/{liveId}": {
+      "schema": "LiveStream",
+      "description": "Currently active or scheduled lives"
+    },
+    "/users/{userId}/notifications/{notifId}": {
+      "schema": "Notification",
+      "description": "User notification inbox"
+    }
+  }
+}
