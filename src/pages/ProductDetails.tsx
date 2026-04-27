@@ -4,7 +4,7 @@ import { doc, getDoc, collection, getDocs, addDoc, query, orderBy, limit } from 
 import { db, auth } from '../lib/firebase';
 import { Product, Review, UserProfile } from '../types';
 import { formatCurrency, formatDate, cn } from '../lib/utils';
-import { ShoppingCart, Star, ShieldCheck, Truck, ChevronLeft, Send, MessageSquare, Heart } from 'lucide-react';
+import { ShoppingCart, Star, ShieldCheck, Truck, ChevronLeft, Send, MessageSquare, Heart, Share2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useAuth } from '../contexts/AuthContext';
 
@@ -18,6 +18,7 @@ export const ProductDetails = () => {
   const [activeImage, setActiveImage] = useState(0);
   const [quantity, setQuantity] = useState(1);
   const [newReview, setNewReview] = useState({ rating: 5, comment: '' });
+  const [showCopiedBadge, setShowCopiedBadge] = useState(false);
 
   useEffect(() => {
     if (!id) return;
@@ -39,6 +40,16 @@ export const ProductDetails = () => {
     };
     fetchAll();
   }, [id]);
+
+  const handleShare = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setShowCopiedBadge(true);
+      setTimeout(() => setShowCopiedBadge(false), 2000);
+    } catch (err) {
+      console.error('Failed to copy: ', err);
+    }
+  };
 
   const handleAddReview = async (e: any) => {
     e.preventDefault();
@@ -154,7 +165,7 @@ export const ProductDetails = () => {
                </p>
             </div>
 
-            <div className="flex gap-6">
+            <div className="flex gap-6 relative">
               <Link
                 to="/checkout"
                 state={{ productId: product.id, quantity }}
@@ -163,6 +174,27 @@ export const ProductDetails = () => {
                 <ShoppingCart className="w-5 h-5" />
                 Commander maintenant
               </Link>
+              
+              <button 
+                onClick={handleShare}
+                className="w-[70px] glass border border-white/10 rounded-[2rem] flex items-center justify-center text-white/40 hover:text-primary-600 hover:border-primary-600/20 transition-all active:scale-[0.8] relative group"
+                title="Partager"
+              >
+                <Share2 className="w-6 h-6" />
+                <AnimatePresence>
+                  {showCopiedBadge && (
+                    <motion.div 
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: -40 }}
+                      exit={{ opacity: 0, scale: 0.8 }}
+                      className="absolute left-1/2 -translate-x-1/2 py-2 px-4 bg-primary-600 text-white text-[10px] font-black uppercase tracking-widest rounded-full whitespace-nowrap shadow-xl shadow-primary-600/20"
+                    >
+                      Lien copié !
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </button>
+
               <button className="w-[70px] glass border border-white/10 rounded-[2rem] flex items-center justify-center text-white/40 hover:text-rose-500 hover:border-rose-500/20 transition-all active:scale-[0.8]">
                 <Heart className="w-6 h-6" />
               </button>
@@ -283,12 +315,19 @@ export const ProductDetails = () => {
 
           <div className="p-10 glass-card border border-white/5 !rounded-[3rem]">
              <h4 className="text-xs font-black uppercase tracking-[0.3em] text-white/30 mb-6 px-2 block">Partagez ce trésor</h4>
-             <div className="flex gap-4">
+             <div className="flex flex-wrap gap-4">
                 {['FB', 'TW', 'IG', 'WA'].map(social => (
                   <button key={social} className="w-12 h-12 glass border border-white/10 rounded-2xl flex items-center justify-center text-[10px] font-black text-white hover:bg-primary-600 hover:border-primary-600 transition-all">
                     {social}
                   </button>
                 ))}
+                <button 
+                  onClick={handleShare}
+                  className="px-6 h-12 glass border border-white/10 rounded-2xl flex items-center gap-2 text-[10px] font-black text-white hover:bg-primary-600 hover:border-primary-600 transition-all uppercase tracking-widest"
+                >
+                  <Share2 className="w-4 h-4" />
+                  Copier le lien
+                </button>
              </div>
           </div>
         </aside>
